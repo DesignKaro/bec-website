@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { Routes, Route } from 'react-router-dom'
 import ScrollToTop from './components/ScrollToTop'
 import Navbar from './components/Navbar'
 import Footer from './components/Footer'
@@ -10,6 +10,8 @@ import './index.css'
 import './App.css'
 
 // Lazy load non-critical routes for code splitting & faster TTI
+import { servicePaths, serviceKeys } from './servicePages'
+const Treatment = lazy(() => import('./pages/Treatment'))
 const About = lazy(() => import('./pages/About'))
 const Team = lazy(() => import('./pages/Team'))
 const Services = lazy(() => import('./pages/Services'))
@@ -40,6 +42,9 @@ function AppContent() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/about" element={<About />} />
+            {serviceKeys.map(key => (
+              <Route key={key} path={servicePaths[key]} element={<Treatment service={key} />} />
+            ))}
             <Route path="/team" element={<Team />} />
             <Route path="/services" element={<Services />} />
             <Route path="/contact" element={<Contact />} />
@@ -58,9 +63,7 @@ function AppContent() {
 export default function App() {
   return (
     <SiteContentProvider>
-      <BrowserRouter>
-        <AppContent />
-      </BrowserRouter>
+      <AppContent />
     </SiteContentProvider>
   )
 }

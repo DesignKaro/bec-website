@@ -1,3 +1,5 @@
+import { Brain, MessagesSquare, Waves } from 'lucide-react'
+import { useServicePages } from '../servicePages'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ContactCtaBanner from '../components/ContactCtaBanner'
@@ -6,31 +8,13 @@ import SEO from '../components/SEO'
 import { useSiteContent } from '../context/SiteContentContext'
 
 export default function Home() {
-  const { heroes, homepage, services, team, cta } = useSiteContent()
+  const pages = useServicePages()
+  const { heroes, homepage, team, cta } = useSiteContent()
   const heroRef = useRef<HTMLElement>(null)
   const [loaded, setLoaded] = useState(false)
-  const [currentTime, setCurrentTime] = useState('')
-
   useEffect(() => {
     const t = setTimeout(() => setLoaded(true), 100)
     return () => clearTimeout(t)
-  }, [])
-
-  useEffect(() => {
-    const updateClock = () => {
-      const now = new Date()
-      const options: Intl.DateTimeFormatOptions = {
-        timeZone: 'Australia/Brisbane',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false,
-      }
-      setCurrentTime(now.toLocaleTimeString('en-GB', options))
-    }
-    updateClock()
-    const interval = setInterval(updateClock, 1000)
-    return () => clearInterval(interval)
   }, [])
 
   return (
@@ -79,7 +63,7 @@ export default function Home() {
 
         {/* Bottom Left: Live Brisbane Clock */}
         <div className="hero__bottom-left">
-          Brisbane, {currentTime || '15:43:30'}
+          Brisbane, <BrisbaneClock />
         </div>
 
         {/* Bottom Right: Animated Scroll Down Icon */}
@@ -132,40 +116,25 @@ export default function Home() {
       {/* ── Services Preview ── */}
       <section className="services-preview section-padding">
         <div className="services-preview__inner">
-          <div className="services-grid-3col">
-            {/* Column 1: Title, Label & Link */}
-            <div className="services-preview__info-card fade-up">
-              <div className="services-preview__info-header">
-                <p className="eyebrow" style={{ marginBottom: '0.8rem' }}>What we offer</p>
-                <h2 className="services-preview__title">
-                  {homepage.services_title}
-                </h2>
-              </div>
-              <Link to="/services" className="hero__pill-btn hero__pill-btn--dark services-preview__btn" id="home-services-link">
-                View all services
-              </Link>
+          <div className="service-heading">
+            <div>
+              <p className="eyebrow">What we offer</p>
+              <h2 className="services-preview__title">{homepage.services_title}</h2>
             </div>
-
-            {/* Column 2 & 3: Service Cards */}
-            {services.map((s, idx) => {
-              const cardImg = s.image && s.image.trim() !== '' 
-                ? s.image 
-                : (s.title?.toLowerCase().includes('therapy') ? '/therapy.webp' : '/services_psychiatry_brain.webp')
+            <Link to="/services" className="link-arrow" id="home-services-link">View all services</Link>
+          </div>
+          <div className="service-options">
+            {pages.map(({ key, path, content }) => {
+              const Icon = { psychiatry: Brain, psychotherapy: MessagesSquare, emdr: Waves }[key]
               return (
-                <div className={`service-card service-card--simple fade-up stagger-${idx + 1}`} key={s.id || s.num || idx}>
+                <div className="service-card service-card--simple fade-up" key={key}>
                   <div className="service-card__icon-container">
-                    <img src={cardImg} alt={s.title} className="service-card__icon-img" />
+                    <Icon aria-hidden size={38} strokeWidth={1.3} color="var(--color-accent-dark)" />
                   </div>
-                  <h3 className="service-card__title">{s.title}</h3>
-                  {s.content && <p style={{ fontSize: '0.88rem', color: 'var(--color-text-muted)', marginBottom: '1.25rem', lineHeight: 1.6 }}>{s.content}</p>}
-                  <Link 
-                    to="/services" 
-                    className="hero__pill-btn hero__pill-btn--dark hero__pill-btn--sm" 
-                    id={`service-link-${s.id || idx}`}
-                    aria-label={`Learn about ${s.title} services`}
-                    style={{ marginTop: 'auto' }}
-                  >
-                    Learn about {s.title}
+                  <h3 className="service-card__title">{content.name}</h3>
+                  <p className="service-card__desc">{content.summary}</p>
+                  <Link to={path} className="hero__pill-btn hero__pill-btn--dark hero__pill-btn--sm">
+                    {content.button}
                   </Link>
                 </div>
               )
@@ -208,4 +177,19 @@ export default function Home() {
       />
     </main>
   )
+}
+
+const brisbaneTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Australia/Brisbane', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+})
+
+function BrisbaneClock() {
+  const [time, setTime] = useState('15:43:30')
+  useEffect(() => {
+    const tick = () => setTime(brisbaneTime.format(new Date()))
+    tick()
+    const timer = setInterval(tick, 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return time
 }

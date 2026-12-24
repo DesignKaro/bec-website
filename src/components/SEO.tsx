@@ -1,4 +1,6 @@
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
+import { useLocation } from 'react-router-dom'
+import { useServicePages } from '../servicePages'
 import { useSiteContent } from '../context/SiteContentContext'
 
 interface SEOProps {
@@ -27,148 +29,156 @@ export default function SEO({
   const { seo, general } = useSiteContent()
   const activeTitle = title || seo.home_title || DEFAULT_TITLE
   const activeDesc = description || seo.home_desc || DEFAULT_DESC
-  const activeOgImage = ogImage || seo.og_image || 'https://theblacklanternclinic.com/og-image.webp'
+  const origin = 'https://theblacklanternclinic.com'
+  const { pathname } = useLocation()
+  const service = useServicePages().find(page => page.path.toLowerCase() === pathname.toLowerCase().replace(/\/?$/, '/'))
+  const currentUrl = canonicalUrl || origin + pathname
+  const activeOgImage = new URL(ogImage || seo.og_image || '/og-image.webp', origin).href
 
-  useEffect(() => {
-    // 1. Update Document Title
-    document.title = activeTitle
-
-    // Helper to update or create meta tags
-    const setMetaTag = (selector: string, attrName: string, attrVal: string, content: string) => {
-      let element = document.querySelector(selector) as HTMLMetaElement
-      if (!element) {
-        element = document.createElement('meta')
-        element.setAttribute(attrName, attrVal)
-        document.head.appendChild(element)
-      }
-      element.setAttribute('content', content)
-    }
-
-    // Helper to update or create link tags
-    const setLinkTag = (rel: string, href: string) => {
-      let element = document.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement
-      if (!element) {
-        element = document.createElement('link')
-        element.setAttribute('rel', rel)
-        document.head.appendChild(element)
-      }
-      element.setAttribute('href', href)
-    }
-
-    // Enforce preferred non-www canonical URL
-    const rawUrl = canonicalUrl || (typeof window !== 'undefined' ? window.location.origin + window.location.pathname : 'https://theblacklanternclinic.com/')
-    const currentUrl = rawUrl.replace(/^https?:\/\/www\./i, 'https://')
-
-    // 2. Standard & Local Meta Tags
-    setMetaTag('meta[name="description"]', 'name', 'description', activeDesc)
-    setMetaTag('meta[name="keywords"]', 'name', 'keywords', keywords)
-    setMetaTag('meta[name="author"]', 'name', 'author', SITE_NAME)
-    setMetaTag('meta[name="robots"]', 'name', 'robots', robots)
-    setMetaTag('meta[name="geo.region"]', 'name', 'geo.region', 'AU-QLD')
-    setMetaTag('meta[name="geo.placename"]', 'name', 'geo.placename', 'Brisbane')
-    setLinkTag('canonical', currentUrl)
-
-    // 3. Open Graph (OG) Tags
-    setMetaTag('meta[property="og:title"]', 'property', 'og:title', activeTitle)
-    setMetaTag('meta[property="og:description"]', 'property', 'og:description', activeDesc)
-    setMetaTag('meta[property="og:type"]', 'property', 'og:type', type)
-    setMetaTag('meta[property="og:url"]', 'property', 'og:url', currentUrl)
-    setMetaTag('meta[property="og:image"]', 'property', 'og:image', activeOgImage)
-    setMetaTag('meta[property="og:image:width"]', 'property', 'og:image:width', '1200')
-    setMetaTag('meta[property="og:image:height"]', 'property', 'og:image:height', '630')
-    setMetaTag('meta[property="og:image:alt"]', 'property', 'og:image:alt', activeTitle)
-    setMetaTag('meta[property="og:site_name"]', 'property', 'og:site_name', SITE_NAME)
-    setMetaTag('meta[property="og:locale"]', 'property', 'og:locale', 'en_AU')
-
-    // 4. Twitter Card Tags
-    setMetaTag('meta[name="twitter:card"]', 'name', 'twitter:card', 'summary_large_image')
-    setMetaTag('meta[name="twitter:title"]', 'name', 'twitter:title', activeTitle)
-    setMetaTag('meta[name="twitter:description"]', 'name', 'twitter:description', activeDesc)
-    setMetaTag('meta[name="twitter:image"]', 'name', 'twitter:image', activeOgImage)
-    setMetaTag('meta[name="twitter:image:alt"]', 'name', 'twitter:image:alt', activeTitle)
-
-    // 5. Schema.org JSON-LD Structured Data Graph
-    const schemaId = 'schema-json-ld'
-    let scriptTag = document.getElementById(schemaId) as HTMLScriptElement
-    if (!scriptTag) {
-      scriptTag = document.createElement('script')
-      scriptTag.id = schemaId
-      scriptTag.type = 'application/ld+json'
-      document.head.appendChild(scriptTag)
-    }
-
-    const jsonLdData = {
-      '@context': 'https://schema.org',
-      '@graph': [
-        {
-          '@type': 'MedicalClinic',
+  const jsonLdData = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'MedicalClinic',
+        '@id': 'https://theblacklanternclinic.com/#clinic',
+        'name': 'The Black Lantern Clinic',
+        'url': 'https://theblacklanternclinic.com',
+        'logo': 'https://theblacklanternclinic.com/black-lan.webp',
+        'image': activeOgImage,
+        'description': seo.home_desc || DEFAULT_DESC,
+        'telephone': general.phone || '0418 542 638',
+        'email': general.email || 'admin@theblacklanternclinic.com',
+        'medicalSpecialty': 'https://schema.org/Psychiatric',
+        'address': {
+          '@type': 'PostalAddress',
+          'streetAddress': general.address ? general.address.split(',')[0].trim() : '195 Fingal Street',
+          'addressLocality': 'Tarragindi, Brisbane',
+          'addressRegion': 'QLD',
+          'postalCode': '4121',
+          'addressCountry': 'AU',
+        },
+        'geo': {
+          '@type': 'GeoCoordinates',
+          'latitude': -27.5255,
+          'longitude': 153.0425,
+        },
+        'openingHoursSpecification': [
+          {
+            '@type': 'OpeningHoursSpecification',
+            'dayOfWeek': ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+            'opens': '09:00',
+            'closes': '18:00',
+          },
+        ],
+        'priceRange': '$$$',
+        'knowsAbout': [
+          'Child & Adolescent Psychiatry',
+          'Psychotherapy',
+          'EMDR Therapy',
+          'Youth Mental Health (Ages 12-25)',
+          'Neurodevelopmental Assessments',
+        ],
+      },
+      {
+        '@type': 'Person',
+        '@id': 'https://theblacklanternclinic.com/#joel-adams-bedford',
+        'name': 'Dr. Joel Adams-Bedford',
+        'jobTitle': 'Child & Adolescent Psychiatrist',
+        'worksFor': {
           '@id': 'https://theblacklanternclinic.com/#clinic',
-          'name': 'The Black Lantern Clinic',
+        },
+        'url': origin + '/team#dr-joel',
+      },
+      {
+        '@type': 'WebPage',
+        '@id': `${currentUrl}#webpage`,
+        'url': currentUrl,
+        'name': activeTitle,
+        'description': activeDesc,
+        'publisher': { '@id': origin + '/#clinic' },
+        ...(service && {
+          mainEntity: {
+            '@type': 'Service',
+            name: service.content.name,
+            description: service.content.summary,
+            url: currentUrl,
+            provider: { '@id': origin + '/#clinic' },
+          },
+          breadcrumb: {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Home', item: origin + '/' },
+              { '@type': 'ListItem', position: 2, name: 'Treatments & Services', item: origin + '/services' },
+              { '@type': 'ListItem', position: 3, name: service.content.name, item: currentUrl },
+            ],
+          },
+        }),
+        'isPartOf': {
+          '@type': 'WebSite',
+          '@id': 'https://theblacklanternclinic.com/#website',
           'url': 'https://theblacklanternclinic.com',
-          'logo': 'https://theblacklanternclinic.com/black-lan.webp',
-          'image': activeOgImage,
-          'description': activeDesc,
-          'telephone': general.phone || '0418 542 638',
-          'email': general.email || 'admin@theblacklanternclinic.com',
-          'medicalSpecialty': ['Psychiatric', 'Psychotherapy', 'Pediatric'],
-          'address': {
-            '@type': 'PostalAddress',
-            'streetAddress': general.address ? general.address.split(',')[0].trim() : '195 Fingal Street',
-            'addressLocality': 'Tarragindi, Brisbane',
-            'addressRegion': 'QLD',
-            'postalCode': '4121',
-            'addressCountry': 'AU',
-          },
-          'geo': {
-            '@type': 'GeoCoordinates',
-            'latitude': -27.5255,
-            'longitude': 153.0425,
-          },
-          'openingHoursSpecification': [
-            {
-              '@type': 'OpeningHoursSpecification',
-              'dayOfWeek': ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
-              'opens': '09:00',
-              'closes': '17:00',
-            },
-          ],
-          'priceRange': '$$$',
-          'knowsAbout': [
-            'Child & Adolescent Psychiatry',
-            'Psychotherapy',
-            'EMDR Therapy',
-            'Youth Mental Health (Ages 12-25)',
-            'Neurodevelopmental Assessments',
-          ],
+          'name': 'The Black Lantern Clinic',
         },
-        {
-          '@type': 'Physician',
-          '@id': 'https://theblacklanternclinic.com/#joel-adams-bedford',
-          'name': 'Dr. Joel Adams-Bedford',
-          'jobTitle': 'Child & Adolescent Psychiatrist',
-          'worksFor': {
-            '@id': 'https://theblacklanternclinic.com/#clinic',
-          },
-          'medicalSpecialty': 'Psychiatric',
-        },
-        {
-          '@type': 'WebPage',
-          '@id': `${currentUrl}#webpage`,
-          'url': currentUrl,
-          'name': activeTitle,
-          'description': activeDesc,
-          'isPartOf': {
-            '@type': 'WebSite',
-            '@id': 'https://theblacklanternclinic.com/#website',
-            'url': 'https://theblacklanternclinic.com',
-            'name': 'The Black Lantern Clinic',
-          },
-        },
-      ],
+      },
+    ],
+  }
+
+  const meta = {
+    description: activeDesc,
+    keywords,
+    robots,
+    'og:site_name': SITE_NAME,
+    'og:locale': 'en_AU',
+    'og:type': type,
+    'og:title': activeTitle,
+    'og:description': activeDesc,
+    'og:url': currentUrl,
+    'og:image': activeOgImage,
+    'og:image:alt': activeTitle,
+    'twitter:card': 'summary_large_image',
+    'twitter:title': activeTitle,
+    'twitter:description': activeDesc,
+    'twitter:image': activeOgImage,
+    'twitter:image:alt': activeTitle,
+  }
+
+  // The document head lives outside the React root. Reuse the build's tags
+  // even if a fresher WordPress revision arrives before hydration finishes.
+  useLayoutEffect(() => {
+    if (document.title !== activeTitle) document.title = activeTitle
+    let link = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')
+    if (!link) {
+      link = document.createElement('link')
+      link.rel = 'canonical'
+      document.head.append(link)
     }
+    if (link.href !== currentUrl) link.href = currentUrl
+    for (const [name, value] of Object.entries(meta)) {
+      const attr = name.startsWith('og:') ? 'property' : 'name'
+      let tag = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${name}"]`)
+      if (!tag) {
+        tag = document.createElement('meta')
+        tag.setAttribute(attr, name)
+        document.head.append(tag)
+      }
+      if (tag.content !== value) tag.content = value
+    }
+  })
 
-    scriptTag.textContent = JSON.stringify(jsonLdData)
-  }, [activeTitle, activeDesc, activeOgImage, keywords, canonicalUrl, type, general, robots])
-
-  return null
+  return (
+    <>
+      {(import.meta.env.SSR || import.meta.env.MODE === 'publisher') && (
+        <>
+          <title>{activeTitle}</title>
+          <link rel="canonical" href={currentUrl} />
+          {Object.entries(meta).map(([name, content]) => name.startsWith('og:')
+            ? <meta key={name} property={name} content={content} />
+            : <meta key={name} name={name} content={content} />
+          )}
+        </>
+      )}
+      <script type="application/ld+json" id="schema-json-ld"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdData).replace(/</g, '\\u003c') }} />
+    </>
+  )
 }

@@ -1,0 +1,53 @@
+.treatment-layout {
+  max-width: 1220px;
+  margin: auto;
+  padding: var(--section-py) var(--padding-x);
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 2.8fr);
+  gap: clamp(3rem, 7vw, 7rem);
+}
+.treatment-index {
+  position: sticky;
+  top: 6rem;
+  align-self: start;
+  max-height: calc(100dvh - 7rem);
+  overflow: auto;
+}
+.treatment-index a:not(.link-arrow) {
+  display: block;
+  padding: .9rem 0;
+  font-size: .88rem;
+  line-height: 1.55;
+  border-bottom: 1px solid var(--color-border);
+}
+.treatment-index a:hover { color: var(--color-accent-dark); }
+.treatment-layout section {
+  scroll-margin-top: 6rem;
+  padding-block: 2.6rem;
+  border-bottom: 1px solid var(--color-border);
+  font-size: .98rem;
+  line-height: 1.9;
+}
+.treatment-layout section:first-child { padding-top: 0; }
+.treatment-layout section:last-child { border: none; padding-bottom: 0; }
+.treatment-layout h2 { font: 400 clamp(1.85rem, 3vw, 2.55rem)/1.15 var(--font-serif); text-wrap: balance; }
+.treatment-layout h3 { font: 500 1.5rem/1.25 var(--font-serif); margin-top: 1.8rem; }
+.treatment-layout :is(section p, ul, blockquote, .link-arrow) { margin-top: 1rem; }
+.treatment-layout ul { padding-left: 1.4rem; list-style: disc; }
+.treatment-layout li { padding-left: .35rem; margin-bottom: .4rem; }
+.treatment-layout li::marker { color: var(--color-accent-dark); }
+.treatment-layout blockquote { background: var(--color-bg-alt); padding: 1.4rem; border-left: 3px solid var(--color-accent); }
+.treatment-people { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr)); gap: 2rem; margin-top: 2rem; }
+.treatment-people img { width: 100%; aspect-ratio: 4/5; object-fit: cover; object-position: center 25%; border-radius: 1.4rem; }
+.treatment-people > :only-child img { max-width: 310px; float: left; margin: 0 2rem 1rem 0; }
+.treatment-people > :only-child h3 { margin-top: 0; }
+.treatment-role { white-space: pre-line; color: var(--color-text-muted); font-size: .9rem; }
+.treatment .hero__pill-btn { white-space: normal; text-align: center; max-width: 100%; }
+@media (max-width: 900px) {
+  .treatment-layout { display: block; }
+  .treatment-index { position: static; max-height: none; margin-bottom: 2.5rem; }
+}
+@media (max-width: 680px) {
+  .treatment-people > :only-child img { max-width: none; float: none; margin: 0 0 1rem; }
+  .treatment .hero__pill-btn { padding-inline: 1.25rem; }
+}

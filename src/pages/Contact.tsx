@@ -1,3 +1,4 @@
+import HoursLine from '../components/HoursLine'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import SEO from '../components/SEO'
@@ -169,8 +170,8 @@ export default function Contact() {
                 <div className="contact-card__detail-block">
                   <span className="contact-card__detail-label">Hours</span>
                   <p className="contact-card__detail-value">
-                    {general.hours}<br />
-                    {general.sat_hours}
+                    <HoursLine text={general.hours} /><br />
+                    <HoursLine text={general.sat_hours} />
                   </p>
                 </div>
                 <div className="contact-card__detail-block">

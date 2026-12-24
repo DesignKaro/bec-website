@@ -186,15 +186,19 @@
   left: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   background: #FAF8F3;
   z-index: 300;
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.4s cubic-bezier(0.76, 0, 0.24, 1), visibility 0.4s cubic-bezier(0.76, 0, 0.24, 1);
-  overflow: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: var(--nav-height);
 }
 
 .menu-drawer.open {
+  transition-property: opacity;
   opacity: 1;
   visibility: visible;
 }
@@ -202,7 +206,7 @@
 .menu-drawer__inner {
   width: 95%;
   max-width: 1600px;
-  height: 100%;
+  min-height: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -211,6 +215,10 @@
 }
 
 .menu-drawer__header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-bg);
   height: var(--nav-height);
   display: flex;
   align-items: center;
@@ -235,13 +243,13 @@
   flex-grow: 1;
   display: flex;
   align-items: center;
-  padding: 3rem 0;
+  padding: clamp(1rem, 4vh, 3rem) 0;
 }
 
 .menu-drawer__links {
   display: flex;
   flex-direction: column;
-  gap: 1.4rem;
+  gap: clamp(.5rem, 2vh, 1.4rem);
 }
 
 .menu-drawer__link {
@@ -278,6 +286,48 @@
 .menu-drawer__link:hover::after {
   transform: scaleX(1);
   transform-origin: left;
+}
+
+.menu-drawer__toggle {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  text-align: left;
+  min-height: 44px;
+}
+
+.menu-drawer__toggle svg {
+  flex-shrink: 0;
+  transition: transform .25s ease;
+}
+
+.menu-drawer__toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.menu-drawer__subnav {
+  margin: .65rem 0 0 12px;
+  padding-left: 1.25rem;
+  border-left: 1px solid var(--color-accent);
+}
+
+.menu-drawer__subnav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: clamp(1rem, 1.6vw, 1.25rem);
+  color: var(--color-text);
+}
+
+.menu-drawer__subnav a:last-child {
+  font-size: .9rem;
+  color: var(--color-text-muted);
+}
+
+.menu-drawer__subnav a:is(:hover, :focus-visible, [aria-current="page"]) {
+  color: var(--color-accent-dark);
+  text-decoration: underline;
+  text-underline-offset: .3em;
 }
 
 .menu-drawer__footer {
@@ -1185,6 +1235,12 @@ a.menu-drawer__footer-item:hover {
   grid-template-columns: 1.5fr 1fr 1fr 1fr;
   gap: 3rem;
   margin-bottom: 4rem;
+}
+
+.footer__menu-col {
+  display: grid;
+  align-content: start;
+  gap: 1.75rem;
 }
 
 .footer__brand-col {
@@ -2404,7 +2460,7 @@ a.footer__legal-link:hover::after {
 /* ─── ≤ 768px  Large Phone / Small Tablet ───────────────── */
 @media (max-width: 768px) {
 
-  /* Footer layout: brand + info full width, rest half */
+  /* Place both footer menus side by side above hours. */
   .footer__content-grid {
     grid-template-columns: 0.6fr 1.4fr;
     gap: 2.5rem;
@@ -2415,7 +2471,17 @@ a.footer__legal-link:hover::after {
   }
   .footer__menu-col,
   .footer__hours-col {
-    grid-column: span 1;
+    grid-column: span 2;
+  }
+  .footer__menu-col {
+    grid-template-columns: 1fr 1.6fr;
+    gap: 0 1rem;
+  }
+  .footer__menu-col nav {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    align-items: start;
   }
   .footer__box {
     padding: 3rem 1.5rem 2rem;
@@ -2717,10 +2783,7 @@ a.footer__legal-link:hover::after {
   .footer__info-col {
     grid-column: span 2;
   }
-  .footer__menu-col,
-  .footer__hours-col {
-    grid-column: span 1;
-  }
+
   .footer__box {
     padding: 2.5rem 1.25rem 1.5rem;
     border-radius: 16px;
@@ -3294,3 +3357,31 @@ a.footer__legal-link:hover::after {
 }
 
 
+
+.service-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+.service-heading h2 { margin: .6rem 0 0; }
+.service-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+.service-options .service-card { padding: 2rem clamp(1rem, 2vw, 2rem); }
+.service-options .service-card__desc { margin-bottom: 1.5rem; }
+.service-options .hero__pill-btn, .service-row .hero__pill-btn {
+  margin-top: auto;
+  padding-inline: 1.2rem;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+.service-row .hero__pill-btn { margin-top: 1.25rem; }
+@media (max-width: 940px) {
+  .service-options { grid-template-columns: 1fr; }
+}

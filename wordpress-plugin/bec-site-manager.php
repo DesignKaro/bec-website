@@ -2,29 +2,44 @@
 /**
  * Plugin Name: BEC Site Manager (Headless CMS for The Black Lantern Clinic)
  * Description: Complete Tabbed Headless CMS plugin with 6 About Values Cards, Member 1 & 2 direct options, Service 1 & 2 options, Single-Form Preservation, Pre-filled Default Data, Native WordPress Media Library Uploaders, Native WYSIWYG Visual Text Editors, and Realtime Edge Cache Purge Bridge.
- * Version: 13.0.0
+ * Version: 15.0.1
  * Author: DesignKaro
  * License: GPLv2 or later
  */
+
+namespace BlackLanternClinic\SiteManager;
+
+use WP_Query;
+use WP_REST_Request;
+use WP_REST_Response;
 
 if (!defined('ABSPATH')) {
     exit; // Exit if accessed directly
 }
 
+// A second copy may be loaded from another plugin directory during an update.
+if (defined(__NAMESPACE__ . '\\LOADED')) {
+    return;
+}
+define(__NAMESPACE__ . '\\LOADED', true);
+
 /**
  * Helper function to retrieve options with automatic fallback
  */
-function bec_get_option($option_name, $default = '') {
-    $val = get_option($option_name);
-    if ($val === false || $val === '') {
-        return $default;
+if (!function_exists(__NAMESPACE__ . '\\bec_get_option')) {
+    function bec_get_option($option_name, $default = '') {
+        $val = get_option($option_name);
+        return ($val === false || $val === '') ? $default : $val;
     }
-    return $val;
 }
 
 class BEC_Site_Manager {
     public function __construct() {
         add_action('init', array($this, 'register_custom_post_types'));
+        add_action('init', array($this, 'upgrade_hours'));
+        add_action('admin_init', array($this, 'initialize_new_site'));
+        add_action('admin_footer', array($this, 'render_pending_revision'));
+        add_action('wp_ajax_bec_publish_html', array($this, 'publish_html'));
         add_action('admin_menu', array($this, 'add_admin_menu'));
         add_action('admin_init', array($this, 'register_settings'));
         add_action('admin_init', array($this, 'handle_prefill_action'));
@@ -34,42 +49,19 @@ class BEC_Site_Manager {
         
         // Automatic Cache Purge hooks on settings or custom post changes
         add_action('updated_option', array($this, 'on_option_update'), 10, 3);
+        add_action('deleted_option', array($this, 'on_option_update'));
         add_action('added_option', array($this, 'on_option_update'), 10, 2);
         add_action('save_post', array($this, 'on_post_update'), 10, 3);
         add_action('deleted_post', array($this, 'on_post_update'), 10, 2);
         
-        // Enable CORS & Zero-Cache Headers for REST API (bypasses LiteSpeed & Hostinger CDN edge)
-        add_action('init', function() {
-            if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-                if (isset($_SERVER['REQUEST_URI']) && strpos($_SERVER['REQUEST_URI'], '/wp-json/bec/v1/') !== false) {
-                    header('Access-Control-Allow-Origin: *');
-                    header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
-                    header('Access-Control-Allow-Headers: Authorization, Content-Type, X-WP-Wpnonce, X-Requested-With');
-                    status_header(200);
-                    exit;
-                }
+        // Let WordPress handle CORS, including preflights from older frontend builds.
+        add_filter('rest_allowed_cors_headers', function($headers, $request) {
+            if ($request->get_route() === '/bec/v1/site-data') {
+                $headers[] = 'Cache-Control';
+                $headers[] = 'Pragma';
             }
-        });
-
-        add_action('rest_api_init', function() {
-            remove_filter('rest_pre_serve_json', 'rest_send_cors_headers');
-            add_filter('rest_pre_serve_json', function($value) {
-                header('Access-Control-Allow-Origin: *');
-                header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
-                header('Access-Control-Allow-Headers: Authorization, Content-Type, X-WP-Wpnonce, X-Requested-With');
-                
-                // Enforce zero-cache headers to kill LiteSpeed & Hostinger CDN edge caching
-                header_remove('Cache-Control');
-                header_remove('Expires');
-                header_remove('Pragma');
-                header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0, s-maxage=0, post-check=0, pre-check=0');
-                header('Pragma: no-cache');
-                header('Expires: 0');
-                header('X-LiteSpeed-Cache-Control: no-cache, no-store');
-                header('X-LiteSpeed-Purge: *');
-                return $value;
-            }, 15);
-        }, 15);
+            return $headers;
+        }, 10, 2);
     }
 
     /**
@@ -195,12 +187,12 @@ class BEC_Site_Manager {
     /**
      * Pre-fill All Default Options & Data
      */
-    public static function prefill_default_data() {
+    public static function prefill_default_data($reset = false) {
         $defaults = array(
             'bec_phone' => '0418 542 638',
             'bec_email' => 'admin@theblacklanternclinic.com',
-            'bec_hours' => 'Tues – Fri: 9am – 6pm',
-            'bec_sat_hours' => 'Sat: 10am - 4:30pm',
+            'bec_hours' => 'Monday - Friday: 9am - 6pm',
+            'bec_sat_hours' => 'Saturday: 10:30 am - 4:00 pm (every second Saturday)',
             'bec_address' => '195 Fingal Street, Tarragindi 4121',
             'bec_location_text' => 'Youth Mental Health · Brisbane, Queensland',
             'bec_instagram_url' => 'https://www.instagram.com/theblacklanternclinic?stkn=OW0xZXd4MmVicGdx&utm_source=qr',
@@ -219,8 +211,8 @@ class BEC_Site_Manager {
             // Footer
             'bec_footer_bg' => 'https://theblacklanternclinic.com/footer-bg.webp',
             'bec_footer_brand_desc' => 'Specialist psychiatric and mental health care for young people aged 12 to 25.',
-            'bec_footer_hours' => 'Tues – Fri: 9am – 6pm',
-            'bec_footer_sat_hours' => 'Sat: 10am - 4:30pm',
+            'bec_footer_hours' => 'Monday - Friday: 9am - 6pm',
+            'bec_footer_sat_hours' => 'Saturday: 10:30 am - 4:00 pm (every second Saturday)',
             'bec_footer_crisis_title' => 'Crisis Support',
             'bec_footer_crisis_text' => 'The Black Lantern Clinic is not a crisis clinic, if you are experiencing a mental health crisis or emergency please contact 000 or lifeline 13 11 14 or 24/7 MH Call 1300 642 255',
             'bec_footer_copyright' => 'The Black Lantern Clinic',
@@ -366,7 +358,11 @@ class BEC_Site_Manager {
         );
 
         foreach ($defaults as $key => $val) {
-            update_option($key, $val);
+            if ($reset) {
+                update_option($key, $val);
+            } else {
+                add_option($key, $val);
+            }
         }
 
         // Auto-create sample Services if empty
@@ -420,7 +416,7 @@ class BEC_Site_Manager {
     public function handle_prefill_action() {
         if (isset($_GET['bec_action']) && $_GET['bec_action'] === 'prefill_data' && current_user_can('manage_options')) {
             check_admin_referer('bec_prefill_nonce');
-            self::prefill_default_data();
+            self::prefill_default_data(true);
             self::purge_all_caches();
             wp_redirect(admin_url('admin.php?page=bec-site-settings&prefilled=1'));
             exit;
@@ -431,19 +427,11 @@ class BEC_Site_Manager {
      * Purge all LiteSpeed, CDN edge, REST, and object caches & bump version
      */
     public static function purge_all_caches() {
-        update_option('bec_content_version', time());
+        self::publish_changes();
 
         // LiteSpeed Cache Plugin Hooks
         if (has_action('litespeed_purge_all')) {
             do_action('litespeed_purge_all');
-        }
-        if (has_action('litespeed_purge_url')) {
-            do_action('litespeed_purge_url', rest_url('bec/v1/site-data'));
-        }
-
-        // WP REST Cache plugin hook
-        if (has_action('wp_rest_cache_empty')) {
-            do_action('wp_rest_cache_empty');
         }
 
         // WordPress native object cache
@@ -452,21 +440,102 @@ class BEC_Site_Manager {
         }
     }
 
-    /**
-     * Trigger cache invalidation when any BEC setting option updates
-     */
-    public function on_option_update($option, $old_value = null, $value = null) {
-        if (strpos($option, 'bec_') === 0 && $option !== 'bec_content_version') {
-            self::purge_all_caches();
+    private static function content_response($data) {
+        $response = rest_ensure_response($data);
+        $response->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, s-maxage=0');
+        $response->header('X-LiteSpeed-Cache-Control', 'no-cache, no-store');
+        return $response;
+    }
+
+    private function publishing_config() {
+        $file = __DIR__ . '/publish-config.php';
+        if (!is_readable($file)) return null;
+        try {
+            $config = require $file;
+            if (!is_array($config) || empty($config['key']) || empty($config['routes'])) return null;
+            return $config;
+        } catch (\Throwable $error) {
+            return null;
         }
     }
 
-    /**
-     * Trigger cache invalidation when a custom service or team post is modified
-     */
-    public function on_post_update($post_id, $post = null, $update = null) {
-        if ($post && in_array($post->post_type, array('bec_service', 'bec_team'))) {
-            self::purge_all_caches();
+    // A pending revision resumes on the next administrator page if the save tab closed.
+    public function render_pending_revision() {
+        if (!current_user_can('manage_options')) return;
+        $config = $this->publishing_config();
+        if (!$config) return;
+        $version = (int) get_option('bec_content_version', 1);
+        $release = hash('sha256', $config['key']);
+        if (get_option('blc_html_published') === $release . ':' . $version) return;
+
+        $response = $this->get_site_data(new WP_REST_Request('GET', '/bec/v1/site-data'));
+        $settings = array(
+            'url' => admin_url('admin-ajax.php?action=bec_publish_html'),
+            'nonce' => wp_create_nonce('bec_publish_' . $release . ':' . $version),
+            'routes' => $config['routes'],
+        );
+        echo '<script type="application/json" id="bec-snapshot">' . wp_json_encode($response->get_data(), JSON_HEX_TAG) . '</script>';
+        echo '<script type="application/json" id="bec-publish-config">' . wp_json_encode($settings, JSON_HEX_TAG) . '</script>';
+        echo '<script defer src="' . esc_url(plugins_url('publish.js', __FILE__) . '?v=' . $release) . '"></script>';
+    }
+
+    public function publish_html() {
+        if (!current_user_can('manage_options')) wp_send_json_error(null, 403);
+        $config = $this->publishing_config();
+        if (!$config || !function_exists('openssl_sign')) wp_send_json_error(null, 503);
+        $body = file_get_contents('php://input', false, null, 0, 4194305);
+        if (!$body || strlen($body) > 4194304) wp_send_json_error(null, 413);
+        $payload = json_decode($body, true);
+        $version = (int) get_option('bec_content_version', 1);
+        $token = hash('sha256', $config['key']) . ':' . $version;
+        if (($payload['version'] ?? null) !== $version) wp_send_json_error(null, 409);
+        if (!wp_verify_nonce($_SERVER['HTTP_X_BEC_NONCE'] ?? '', 'bec_publish_' . $token)) wp_send_json_error(null, 403);
+        if (get_option('blc_html_published') === $token) wp_send_json_success();
+
+        $time = (string) time();
+        if (!openssl_sign($time . '.' . $body, $signature, $config['key'], OPENSSL_ALGO_SHA256)) {
+            wp_send_json_error(null, 503);
+        }
+        $result = wp_remote_post('https://theblacklanternclinic.com/bec-publish.php', array(
+            'timeout' => 15,
+            'redirection' => 0,
+            'headers' => array(
+                'Content-Type' => 'application/json',
+                'X-BEC-Time' => $time,
+                'X-BEC-Signature' => base64_encode($signature),
+            ),
+            'body' => $body,
+        ));
+        if (is_wp_error($result) || wp_remote_retrieve_response_code($result) !== 204) {
+            wp_send_json_error(null, 502);
+        }
+        if ((int) get_option('bec_content_version', 1) === $version) {
+            update_option('blc_html_published', $token, false);
+        }
+        wp_send_json_success();
+    }
+
+    // Publish once after WordPress has finished writing every field in the form.
+    private static function queue_changes() {
+        add_action('shutdown', array(__CLASS__, 'publish_changes'));
+    }
+
+    public static function publish_changes() {
+        remove_action('shutdown', array(__CLASS__, 'publish_changes'));
+        update_option('bec_content_version', (int) (microtime(true) * 1000000));
+        do_action('litespeed_purge_url', rest_url('bec/v1/site-data'));
+        do_action('wp_rest_cache_empty');
+    }
+
+    public function on_option_update($option) {
+        if (strpos($option, 'bec_') === 0 && !in_array($option, array('bec_content_version', 'bec_contact_submissions'), true)) {
+            self::queue_changes();
+        }
+    }
+
+    public function on_post_update($post_id, $post = null) {
+        if ($post && in_array($post->post_type, array('bec_service', 'bec_team'), true)) {
+            self::queue_changes();
         }
     }
 
@@ -543,10 +612,51 @@ class BEC_Site_Manager {
         );
     }
 
+    public function initialize_new_site() {
+        if (!current_user_can('manage_options') || wp_doing_ajax()) return;
+        if (get_option('bec_content_version', false) !== false ||
+            get_option('bec_home_hero_title', false) !== false) return;
+        self::prefill_default_data();
+    }
+
+    public function upgrade_hours() {
+        if (get_option('bec_hours_updated_v14')) return;
+        // Migrate only the original schedules. Keep subsequent custom edits intact.
+        $changes = array(
+            'bec_footer_hours' => array('Tues – Fri: 9am – 6pm', 'Monday - Friday: 9am - 6pm'),
+            'bec_footer_sat_hours' => array('Sat: 10am - 4:30pm', 'Saturday: 10:30 am - 4:00 pm (every second Saturday)'),
+        );
+        foreach ($changes as $key => list($old, $new)) {
+            $value = get_option($key);
+            if (!$value || $value === $old) update_option($key, $new);
+        }
+        update_option('bec_hours_updated_v14', 1);
+    }
+
+    private static function service_defaults() {
+        return json_decode(file_get_contents(__DIR__ . '/service-pages.json'), true);
+    }
+
+    public static function sanitize_service_pages($input) {
+        $edits = array();
+        foreach (self::service_defaults() as $slug => $fields) {
+            foreach ($fields as $key => $original) {
+                $value = sanitize_textarea_field($input[$slug][$key] ?? '');
+                $value = str_replace("\r\n", "\n", $value);
+                if ($value !== '' && $value !== $original) $edits[$slug][$key] = $value;
+            }
+        }
+        return $edits;
+    }
+
     /**
      * Register All Option Fields
      */
     public function register_settings() {
+        register_setting('bec_settings_group', 'bec_service_pages', array(
+            'sanitize_callback' => array(__CLASS__, 'sanitize_service_pages'),
+            'type' => 'array',
+        ));
         $settings = array(
             // Header Tab
             'bec_header_phone', 'bec_header_email', 'bec_header_location', 'bec_address',
@@ -648,6 +758,15 @@ class BEC_Site_Manager {
         ?>
         <div class="wrap">
             <h1>The Black Lantern Clinic - Site Manager</h1>
+            <?php $publish_config = $this->publishing_config(); ?>
+            <?php if ($publish_config) : ?>
+                <p role="status" id="bec-publish-status"><?php
+                    echo get_option('blc_html_published') === hash('sha256', $publish_config['key']) . ':' . get_option('bec_content_version', 1)
+                        ? 'The website HTML is up to date.' : 'Updating website HTML…';
+                ?></p>
+            <?php else : ?>
+                <p role="alert">HTML publishing is unavailable. Reinstall the complete paired plugin ZIP. Saved settings remain available.</p>
+            <?php endif; ?>
             <p>Select a tab below to manage text, numbers, section headlines, legal policies with <strong>WYSIWYG Visual Text Editors</strong>, and <strong>Upload / Remove Images</strong> via WordPress Media Library.</p>
 
             <?php if (isset($_GET['prefilled'])) : ?>
@@ -664,7 +783,7 @@ class BEC_Site_Manager {
 
             <?php if (isset($_GET['settings-updated']) && $_GET['settings-updated'] == 'true') : ?>
                 <div class="notice notice-success is-dismissible">
-                    <p><strong>Changes Saved!</strong> Edge caches were auto-purged. Your live website has been updated in real-time.</p>
+                    <p><strong>Changes Saved!</strong> Open website tabs will pick up the changes on their next check.</p>
                 </div>
             <?php endif; ?>
 
@@ -696,6 +815,7 @@ class BEC_Site_Manager {
                 <a href="#tab-homepage" class="nav-tab">Homepage</a>
                 <a href="#tab-about" class="nav-tab">About Page</a>
                 <a href="#tab-services" class="nav-tab">Services Page</a>
+                <a href="#tab-treatments" class="nav-tab">Dedicated Service Pages</a>
                 <a href="#tab-team" class="nav-tab">Team Page</a>
                 <a href="#tab-contact" class="nav-tab">Contact Page</a>
                 <a href="#tab-privacy" class="nav-tab">Privacy Policy</a>
@@ -757,11 +877,11 @@ class BEC_Site_Manager {
                         </tr>
                         <tr>
                             <th scope="row">Weekday Hours</th>
-                            <td><input type="text" name="bec_footer_hours" value="<?php echo esc_attr(bec_get_option('bec_footer_hours', 'Mon – Fri: 9am – 5pm')); ?>" class="regular-text" /></td>
+                            <td><input type="text" name="bec_footer_hours" value="<?php echo esc_attr(bec_get_option('bec_footer_hours', 'Monday - Friday: 9am - 6pm')); ?>" class="regular-text" /></td>
                         </tr>
                         <tr>
                             <th scope="row">Saturday Hours</th>
-                            <td><input type="text" name="bec_footer_sat_hours" value="<?php echo esc_attr(bec_get_option('bec_footer_sat_hours', 'Sat: By appointment only')); ?>" class="regular-text" /></td>
+                            <td><input type="text" name="bec_footer_sat_hours" value="<?php echo esc_attr(bec_get_option('bec_footer_sat_hours', 'Saturday: 10:30 am - 4:00 pm (every second Saturday)')); ?>" class="regular-text" /></td>
                         </tr>
                         <tr>
                             <th scope="row">Crisis Support Notice Title</th>
@@ -1107,6 +1227,28 @@ class BEC_Site_Manager {
                             <td><textarea name="bec_services_cta_body" rows="3" class="large-text"><?php echo esc_textarea(bec_get_option('bec_services_cta_body', 'Give us a call or send an email. We\'re happy to talk through your situation and help you work out the most appropriate pathway — before you make a booking.')); ?></textarea></td>
                         </tr>
                     </table>
+                </div>
+
+                <div id="tab-treatments" class="bec-tab-panel" style="display: none;">
+                    <h2>Dedicated Service Pages</h2>
+                    <p>Name, summary and button appear on the home and services pages. Photos and names come from the Team tab.</p>
+                    <p>In each section, use the first line for the heading and one line per paragraph. Start lists with •, subheadings with ### and callouts with &gt;. Clear a field to restore its original copy.</p>
+                    <?php $edits = get_option('bec_service_pages', array());
+                    foreach (self::service_defaults() as $slug => $fields) : ?>
+                        <details style="margin: 1rem 0;">
+                            <summary style="cursor:pointer;font-size:1.1rem"><?php echo esc_html($fields['name']); ?></summary>
+                            <table class="form-table">
+                                <?php foreach ($fields as $key => $original) :
+                                    $field = "bec_service_pages[$slug][$key]";
+                                    $value = $edits[$slug][$key] ?? $original; ?>
+                                    <tr>
+                                        <th><label for="<?php echo esc_attr($field); ?>"><?php echo esc_html(ucwords(str_replace('_', ' ', $key))); ?></label></th>
+                                        <td><textarea class="large-text" rows="<?php echo min(15, 2 + substr_count($value, "\n")); ?>" id="<?php echo esc_attr($field); ?>" name="<?php echo esc_attr($field); ?>"><?php echo esc_textarea($value); ?></textarea></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </table>
+                        </details>
+                    <?php endforeach; ?>
                 </div>
 
                 <!-- Tab 6: Team -->
@@ -1592,17 +1734,11 @@ class BEC_Site_Manager {
     /**
      * REST API Callback Payload Structuring
      */
-    public function get_site_data() {
-        // Enforce anti-cache headers directly on the REST API output
-        if (!headers_sent()) {
-            header_remove('Cache-Control');
-            header_remove('Expires');
-            header_remove('Pragma');
-            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0, s-maxage=0, post-check=0, pre-check=0');
-            header('Pragma: no-cache');
-            header('Expires: 0');
-            header('X-LiteSpeed-Cache-Control: no-cache, no-store');
-            header('X-LiteSpeed-Purge: *');
+    public function get_site_data($request) {
+        do_action('litespeed_control_set_nocache', 'BEC live content');
+        $version = (int) get_option('bec_content_version', 1);
+        if ($request->get_param('since') === (string) $version) {
+            return self::content_response(array('_version' => $version, '_unchanged' => true));
         }
 
         // Fetch CPT Services
@@ -1626,43 +1762,24 @@ class BEC_Site_Manager {
             wp_reset_postdata();
         }
 
-        // Fetch CPT Team
-        $team_query = new WP_Query(array(
-            'post_type' => 'bec_team',
-            'posts_per_page' => -1,
-            'orderby' => 'menu_order',
-            'order' => 'ASC',
-        ));
+        // Team cards use the two configured profiles directly.
         $m1_photo = bec_get_option('bec_team_m1_photo', 'https://theblacklanternclinic.com/team_joel.webp');
         $m2_photo = bec_get_option('bec_team_m2_photo', 'https://theblacklanternclinic.com/team_rebecca.webp');
 
-        if (empty($team)) {
-            $team = array(
-                array(
-                    'id' => 1,
-                    'name' => bec_get_option('bec_team_m1_name', 'Dr. Joel Adams-Bedford'),
-                    'role' => bec_get_option('bec_team_m1_role', 'Clinical Director & Consultant Child and Adolescent Psychiatrist'),
-                    'photo' => $m1_photo,
-                ),
-                array(
-                    'id' => 2,
-                    'name' => bec_get_option('bec_team_m2_name', 'Rebecca Willis'),
-                    'role' => bec_get_option('bec_team_m2_role', 'Practice Director | Social Worker & Psychotherapist'),
-                    'photo' => $m2_photo,
-                ),
-            );
-        } else {
-            foreach ($team as &$tm) {
-                if (empty($tm['photo'])) {
-                    if (stripos($tm['name'], 'Rebecca') !== false) {
-                        $tm['photo'] = $m2_photo;
-                    } else {
-                        $tm['photo'] = $m1_photo;
-                    }
-                }
-            }
-            unset($tm);
-        }
+        $team = array(
+            array(
+                'id' => 1,
+                'name' => bec_get_option('bec_team_m1_name', 'Dr. Joel Adams-Bedford'),
+                'role' => bec_get_option('bec_team_m1_role', 'Clinical Director & Consultant Child and Adolescent Psychiatrist'),
+                'photo' => $m1_photo,
+            ),
+            array(
+                'id' => 2,
+                'name' => bec_get_option('bec_team_m2_name', 'Rebecca Willis'),
+                'role' => bec_get_option('bec_team_m2_role', 'Practice Director | Social Worker & Psychotherapist'),
+                'photo' => $m2_photo,
+            ),
+        );
 
         // Service 1 Bullets Array Parsing
         $s1_bullets_raw = bec_get_option('bec_services_s1_bullets', "Mood Disorders\nNeurodevelopmental Disorders\nAnxiety Disorders\nTrauma and Personality Concerns\nDeliberate Self-Harm");
@@ -1708,7 +1825,7 @@ class BEC_Site_Manager {
             ),
         );
 
-        return rest_ensure_response(array(
+        return self::content_response(array(
             'header' => array(
                 'phone' => bec_get_option('bec_header_phone', bec_get_option('bec_phone', '0418 542 638')),
                 'email' => bec_get_option('bec_header_email', bec_get_option('bec_email', 'admin@theblacklanternclinic.com')),
@@ -1720,11 +1837,11 @@ class BEC_Site_Manager {
             'general' => array(
                 'phone' => bec_get_option('bec_header_phone', bec_get_option('bec_phone', '0418 542 638')),
                 'email' => bec_get_option('bec_header_email', bec_get_option('bec_email', 'admin@theblacklanternclinic.com')),
-                'hours' => bec_get_option('bec_hours', bec_get_option('bec_footer_hours', 'Tues – Fri: 9am – 6pm')),
-                'sat_hours' => bec_get_option('bec_sat_hours', bec_get_option('bec_footer_sat_hours', 'Sat: 10am - 4:30pm')),
+                'hours' => bec_get_option('bec_footer_hours', bec_get_option('bec_hours', 'Monday - Friday: 9am - 6pm')),
+                'sat_hours' => bec_get_option('bec_footer_sat_hours', bec_get_option('bec_sat_hours', 'Saturday: 10:30 am - 4:00 pm (every second Saturday)')),
                 'address' => bec_get_option('bec_address', '195 Fingal Street, Tarragindi 4121'),
-                'location_text' => bec_get_option('bec_location_text', bec_get_option('bec_header_location', 'Youth Mental Health · Brisbane, Queensland')),
-                'instagram_url' => bec_get_option('bec_instagram_url', bec_get_option('bec_header_instagram', 'https://www.instagram.com/theblacklanternclinic?stkn=OW0xZXd4MmVicGdx&utm_source=qr')),
+                'location_text' => bec_get_option('bec_header_location', bec_get_option('bec_location_text', 'Youth Mental Health · Brisbane, Queensland')),
+                'instagram_url' => bec_get_option('bec_header_instagram', bec_get_option('bec_instagram_url', 'https://www.instagram.com/theblacklanternclinic?stkn=OW0xZXd4MmVicGdx&utm_source=qr')),
                 'booking_btn_text' => bec_get_option('bec_header_booking_text', 'Book an appointment'),
                 'booking_url' => bec_get_option('bec_header_booking_url', '/contact'),
                 'crisis_text' => bec_get_option('bec_footer_crisis_text', 'The Black Lantern Clinic is not a crisis clinic, if you are experiencing a mental health crisis or emergency please contact 000 or lifeline 13 11 14 or 24/7 MH Call 1300 642 255'),
@@ -1732,8 +1849,8 @@ class BEC_Site_Manager {
             'footer' => array(
                 'bg' => bec_get_option('bec_footer_bg', 'https://theblacklanternclinic.com/footer-bg.webp'),
                 'brand_desc' => bec_get_option('bec_footer_brand_desc', 'Specialist psychiatric and mental health care for young people aged 12 to 25.'),
-                'hours' => bec_get_option('bec_footer_hours', 'Tues – Fri: 9am – 6pm'),
-                'sat_hours' => bec_get_option('bec_footer_sat_hours', 'Sat: 10am - 4:30pm'),
+                'hours' => bec_get_option('bec_footer_hours', 'Monday - Friday: 9am - 6pm'),
+                'sat_hours' => bec_get_option('bec_footer_sat_hours', 'Saturday: 10:30 am - 4:00 pm (every second Saturday)'),
                 'crisis_title' => bec_get_option('bec_footer_crisis_title', 'Crisis Support'),
                 'crisis_text' => bec_get_option('bec_footer_crisis_text', 'The Black Lantern Clinic is not a crisis clinic, if you are experiencing a mental health crisis or emergency please contact 000 or lifeline 13 11 14 or 24/7 MH Call 1300 642 255'),
                 'copyright' => bec_get_option('bec_footer_copyright', 'The Black Lantern Clinic'),
@@ -1879,7 +1996,8 @@ class BEC_Site_Manager {
                 'home_desc' => bec_get_option('bec_seo_home_desc', 'Private youth mental health clinic in Tarragindi, Brisbane, providing psychiatric assessment, treatment and therapeutic support for young people aged 12–25.'),
                 'og_image' => bec_get_option('bec_seo_og_image', 'https://theblacklanternclinic.com/og-image.webp'),
             ),
-            '_version' => (int) bec_get_option('bec_content_version', time()),
+            'service_pages' => (object) get_option('bec_service_pages', array()),
+            '_version' => $version,
             '_server_time' => current_time('mysql'),
             'services' => $services,
             'team' => $team,
@@ -1887,7 +2005,8 @@ class BEC_Site_Manager {
     }
 }
 
-// Register Activation Hook to Auto-Prefill Data
-register_activation_hook(__FILE__, array('BEC_Site_Manager', 'prefill_default_data'));
-
-new BEC_Site_Manager();
+// WordPress includes inactive plugins in its activation sandbox after plugins_loaded.
+// Register runtime hooks only during normal startup, without touching stored content on activation.
+add_action('plugins_loaded', static function () {
+    new BEC_Site_Manager();
+});

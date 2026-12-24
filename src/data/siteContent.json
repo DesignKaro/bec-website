@@ -10,8 +10,8 @@
   "general": {
     "phone": "0418 542 638",
     "email": "admin@theblacklanternclinic.com",
-    "hours": "Tues – Fri: 9am – 6pm",
-    "sat_hours": "Sat: 10am - 4:30pm",
+    "hours": "Monday - Friday: 9am - 6pm",
+    "sat_hours": "Saturday: 10:30 am - 4:00 pm (every second Saturday)",
     "address": "195 Fingal Street, Tarragindi 4121",
     "location_text": "Youth Mental Health · Brisbane, Queensland",
     "instagram_url": "https://www.instagram.com/theblacklanternclinic?stkn=OW0xZXd4MmVicGdx&utm_source=qr",
@@ -22,8 +22,8 @@
   "footer": {
     "bg": "https://api.theblacklanternclinic.com/wp-content/uploads/2026/08/ChatGPT-Image-Aug-7-2026-12_18_01-PM.png",
     "brand_desc": "Specialist psychiatric and mental health care for young people aged 12 to 25.",
-    "hours": "Tues – Fri: 9am – 6pm",
-    "sat_hours": "Sat: 10am - 4:30pm",
+    "hours": "Monday - Friday: 9am - 6pm",
+    "sat_hours": "Saturday: 10:30 am - 4:00 pm (every second Saturday)",
     "crisis_title": "Crisis Support",
     "crisis_text": "The Black Lantern Clinic is not a crisis clinic, if you are experiencing a mental health crisis or emergency please contact 000 or lifeline 13 11 14 or 24/7 MH Call 1300 642 255",
     "copyright": "The Black Lantern Clinic",

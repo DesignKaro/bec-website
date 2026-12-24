@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useServicePages } from '../servicePages'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowUp } from 'lucide-react'
+import { ArrowUp, ChevronDown } from 'lucide-react'
 import { useSiteContent } from '../context/SiteContentContext'
 
 const InstagramIcon = () => (
@@ -28,6 +29,12 @@ export default function Navbar() {
   const [hideDock, setHideDock] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const location = useLocation()
+  const services = useServicePages()
+  const [servicesOpen, setServicesOpen] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const servicesButton = useRef<HTMLButtonElement>(null)
+  const drawer = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const handleScroll = () => {
@@ -53,28 +60,45 @@ export default function Navbar() {
     }
   }, [location.pathname])
 
-  // Close menu on route change
   useEffect(() => {
     setMenuOpen(false)
-    document.body.classList.remove('no-scroll')
   }, [location])
 
-  // Close menu on Escape key press
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && menuOpen) {
-        setMenuOpen(false)
-        document.body.classList.remove('no-scroll')
-      }
+    if (!menuOpen) {
+      setServicesOpen(false)
+      return
     }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    document.body.classList.add('no-scroll')
+    drawer.current?.scrollTo(0, 0)
+    closeButton.current?.focus()
+    return () => document.body.classList.remove('no-scroll')
   }, [menuOpen])
 
-  const toggleMenu = () => {
-    const next = !menuOpen
-    setMenuOpen(next)
-    document.body.classList.toggle('no-scroll', next)
+  const closeMenu = () => {
+    setMenuOpen(false)
+    menuButton.current?.focus({ preventScroll: true })
+  }
+
+  const handleDrawerKey = (event: React.KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      if (servicesOpen) {
+        setServicesOpen(false)
+        servicesButton.current?.focus()
+      } else closeMenu()
+    }
+    if (event.key === 'Tab') {
+      const links = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('a, button'))
+      const first = links[0]
+      const last = links.at(-1)
+      if (event.shiftKey && event.target === first) {
+        event.preventDefault()
+        last?.focus()
+      } else if (!event.shiftKey && event.target === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
   }
 
   const scrollToTop = (e: React.MouseEvent) => {
@@ -82,11 +106,13 @@ export default function Navbar() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const hasDarkHero = ['/', '/about', '/team', '/services', '/privacy', '/terms', '/cancellation-policy'].includes(location.pathname)
+  const currentPath = location.pathname.toLowerCase().replace(/\/?$/, '/')
+  const isTreatment = services.some(({ path }) => path.toLowerCase() === currentPath)
+  const hasDarkHero = isTreatment || ['/', '/about', '/team', '/services', '/privacy', '/terms', '/cancellation-policy'].includes(location.pathname)
   const hasHero = hasDarkHero || location.pathname === '/contact'
   const isSolid = solid || !hasHero || menuOpen
   const isTopLight = !hasDarkHero && !isSolid  // contact page at top → dark text
-  const pageClass = location.pathname === '/' ? 'home' : location.pathname.substring(1)
+  const pageClass = isTreatment ? 'services' : location.pathname === '/' ? 'home' : location.pathname.substring(1)
 
   const { general } = useSiteContent()
 
@@ -116,7 +142,8 @@ export default function Navbar() {
             </Link>
             <button 
               className="navbar__menu-btn" 
-              onClick={toggleMenu}
+              ref={menuButton}
+              onClick={() => setMenuOpen(true)}
               aria-expanded={menuOpen}
               aria-controls="menu-drawer"
               aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
@@ -139,7 +166,7 @@ export default function Navbar() {
       </nav>
 
       {/* Fullscreen Drawer Overlay */}
-      <div id="menu-drawer" className={`menu-drawer ${menuOpen ? 'open' : ''}`} aria-hidden={!menuOpen} role="dialog" aria-label="Site Navigation Drawer">
+      <div ref={drawer} onKeyDown={handleDrawerKey} inert={!menuOpen} aria-modal="true" id="menu-drawer" className={`menu-drawer ${menuOpen ? 'open' : ''}`} aria-hidden={!menuOpen} role="dialog" aria-label="Site Navigation Drawer">
         <div className="menu-drawer__inner">
           <div className="menu-drawer__header">
             <Link to="/" className="navbar__logo" onClick={() => setMenuOpen(false)} aria-label="The Black Lantern Clinic Home">
@@ -155,7 +182,8 @@ export default function Navbar() {
               </Link>
               <button 
                 className="navbar__menu-btn" 
-                onClick={toggleMenu}
+                ref={closeButton}
+                onClick={closeMenu}
                 aria-expanded={menuOpen}
                 aria-controls="menu-drawer"
                 aria-label="Close navigation menu"
@@ -168,7 +196,31 @@ export default function Navbar() {
 
           <div className="menu-drawer__content">
             <nav className="menu-drawer__links" aria-label="Drawer Navigation">
-              {navLinks.map((item) => (
+              {navLinks.map((item) => item.path === '/services' ? (
+                <div key={item.path} className="menu-drawer__services">
+                  <button
+                    ref={servicesButton}
+                    type="button"
+                    className="menu-drawer__link menu-drawer__toggle"
+                    aria-expanded={servicesOpen}
+                    aria-controls="service-links"
+                    onClick={() => setServicesOpen(open => !open)}
+                  >
+                    {item.label}
+                    <ChevronDown size={24} strokeWidth={1.5} aria-hidden />
+                  </button>
+                  <div id="service-links" className="menu-drawer__subnav" hidden={!servicesOpen}>
+                    {services.map(({ key, path, content }) => (
+                      <Link key={key} to={path} aria-current={path.toLowerCase() === currentPath ? 'page' : undefined}>
+                        {content.name}
+                      </Link>
+                    ))}
+                    <Link to={item.path} aria-current={currentPath === '/services/' ? 'page' : undefined}>
+                      All services
+                    </Link>
+                  </div>
+                </div>
+              ) : (
                 <Link
                   key={item.path}
                   to={item.path}

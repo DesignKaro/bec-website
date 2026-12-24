@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react'
+import React, { startTransition, createContext, useContext, useEffect, useState, useCallback, useRef } from 'react'
 import staticSiteContent from '../data/siteContent.json'
 
 export interface SiteHeader {
@@ -172,6 +172,7 @@ export interface SiteLegalPage {
 }
 
 export interface SiteContent {
+  service_pages?: Record<string, Record<string, string>>
   header: SiteHeader
   general: SiteGeneral
   footer: SiteFooter
@@ -200,28 +201,34 @@ export interface SiteContentContextType extends SiteContent {
   revalidate: (silent?: boolean) => Promise<void>
 }
 
+const UPLOADS = 'https://api.theblacklanternclinic.com/wp-content/uploads/2026'
+const OPTIMIZED_UPLOADS = new Map([
+  [`${UPLOADS}/08/ChatGPT-Image-Aug-7-2026-12_02_35-PM.png`, '/hero-bg.webp'],
+  [`${UPLOADS}/08/ChatGPT-Image-Aug-7-2026-11_51_39-AM-1.png`, '/page-hero-bg.webp'],
+  [`${UPLOADS}/08/ChatGPT-Image-Aug-7-2026-11_51_39-AM-3.png`, '/services_hero.webp'],
+  [`${UPLOADS}/08/ChatGPT-Image-Aug-7-2026-11_51_39-AM-4.png`, '/team_hero.webp'],
+  [`${UPLOADS}/08/ChatGPT-Image-Aug-7-2026-11_58_34-AM.png`, '/contact_hero.webp'],
+  [`${UPLOADS}/08/ChatGPT-Image-Aug-7-2026-11_51_39-AM-2.png`, '/policy_hero.webp'],
+  [`${UPLOADS}/08/ChatGPT-Image-Aug-7-2026-12_18_01-PM.png`, '/footer-bg.webp'],
+  [`${UPLOADS}/08/ChatGPT-Image-Aug-7-2026-12_30_34-PM.png`, '/ChatGPT-Image-Aug-7-2026-12_30_34-PM.webp'],
+  [`${UPLOADS}/08/13296FD4-B837-4486-855B-5CBF95E5B91D.png`, '/13296FD4-B837-4486-855B-5CBF95E5B91D.webp'],
+  [`${UPLOADS}/08/ACCEEEC9-6149-4864-B4F7-F1761C29EE48.png`, '/ACCEEEC9-6149-4864-B4F7-F1761C29EE48.webp'],
+  [`${UPLOADS}/09/IMG_5497.jpeg`, '/IMG_5497.jpeg'],
+  [`${UPLOADS}/09/IMG_5493.jpeg`, '/IMG_5493.jpeg'],
+  [`${UPLOADS}/09/Image-24-9-2026-at-7.40-pm.png`, '/Image-24-9-2026-at-7.40-pm.png'],
+  [`${UPLOADS}/09/IMG_5496.jpeg`, '/IMG_5496.jpeg'],
+  [`${UPLOADS}/08/team_rebecca.webp`, '/team_rebecca.webp'],
+])
+
 function normalizeImageUrl(url?: string): string {
   if (!url || typeof url !== 'string') return ''
   const trimmed = url.trim()
   if (!trimmed) return ''
 
-  // Known WordPress upload PNG / remote URL mappings to local optimized WebP
-  if (trimmed.includes('ChatGPT-Image-Aug-7-2026-12_02_35-PM')) return '/hero-bg.webp'
-  if (trimmed.includes('ChatGPT-Image-Aug-7-2026-11_51_39-AM-1')) return '/page-hero-bg.webp'
-  if (trimmed.includes('ChatGPT-Image-Aug-7-2026-11_51_39-AM-3')) return '/services_hero.webp'
-  if (trimmed.includes('ChatGPT-Image-Aug-7-2026-11_51_39-AM-4')) return '/team_hero.webp'
-  if (trimmed.includes('ChatGPT-Image-Aug-7-2026-11_58_34-AM')) return '/contact_hero.webp'
-  if (trimmed.includes('ChatGPT-Image-Aug-7-2026-11_51_39-AM-2')) return '/policy_hero.webp'
-  if (trimmed.includes('ChatGPT-Image-Aug-7-2026-12_18_01-PM')) return '/footer-bg.webp'
-  if (trimmed.includes('ChatGPT-Image-Aug-7-2026-12_30_34-PM')) return '/ChatGPT-Image-Aug-7-2026-12_30_34-PM.webp'
-  if (trimmed.includes('13296FD4-B837-4486-855B-5CBF95E5B91D')) return '/13296FD4-B837-4486-855B-5CBF95E5B91D.webp'
-  if (trimmed.includes('ACCEEEC9-6149-4864-B4F7-F1761C29EE48')) return '/ACCEEEC9-6149-4864-B4F7-F1761C29EE48.webp'
-
-  // September 2026 uploads (downloaded to public)
-  if (trimmed.includes('IMG_5497.jpeg')) return '/IMG_5497.jpeg'
-  if (trimmed.includes('IMG_5493.jpeg')) return '/IMG_5493.jpeg'
-  if (trimmed.includes('Image-24-9-2026-at-7.40-pm.png')) return '/Image-24-9-2026-at-7.40-pm.png'
-  if (trimmed.includes('IMG_5496.jpeg')) return '/IMG_5496.jpeg'
+  // Only exact originals have local copies. New uploads and versioned URLs
+  // must retain their own paths even if their filenames share a prefix.
+  const localCopy = OPTIMIZED_UPLOADS.get(trimmed)
+  if (localCopy) return localCopy
 
   // Convert any absolute URL for the clinic domain or WP domain to relative local path
   if (trimmed.startsWith('https://theblacklanternclinic.com/')) {
@@ -230,10 +237,6 @@ function normalizeImageUrl(url?: string): string {
   if (trimmed.startsWith('http://theblacklanternclinic.com/')) {
     return '/' + trimmed.replace('http://theblacklanternclinic.com/', '')
   }
-  if (trimmed.startsWith('https://api.theblacklanternclinic.com/wp-content/uploads/2026/08/team_rebecca.webp')) {
-    return '/team_rebecca.webp'
-  }
-
   return trimmed
 }
 
@@ -249,8 +252,8 @@ const DEFAULT_CONTENT: SiteContent = {
   general: {
     phone: '0418 542 638',
     email: 'admin@theblacklanternclinic.com',
-    hours: 'Tues – Fri: 9am – 6pm',
-    sat_hours: 'Sat: 10am - 4:30pm',
+    hours: 'Monday - Friday: 9am - 6pm',
+    sat_hours: 'Saturday: 10:30 am - 4:00 pm (every second Saturday)',
     address: '195 Fingal Street, Tarragindi 4121',
     location_text: 'Youth Mental Health · Brisbane, Queensland',
     instagram_url: 'https://www.instagram.com/theblacklanternclinic?stkn=OW0xZXd4MmVicGdx&utm_source=qr',
@@ -262,8 +265,8 @@ const DEFAULT_CONTENT: SiteContent = {
   footer: {
     bg: '/footer-bg.webp',
     brand_desc: 'Specialist psychiatric and mental health care for young people aged 12 to 25.',
-    hours: 'Tues – Fri: 9am – 6pm',
-    sat_hours: 'Sat: 10am - 4:30pm',
+    hours: 'Monday - Friday: 9am - 6pm',
+    sat_hours: 'Saturday: 10:30 am - 4:00 pm (every second Saturday)',
     crisis_title: 'Crisis Support',
     crisis_text:
       'The Black Lantern Clinic is not a crisis clinic, if you are experiencing a mental health crisis or emergency please contact 000 or lifeline 13 11 14 or 24/7 MH Call 1300 642 255',
@@ -493,7 +496,13 @@ const DEFAULT_CONTENT: SiteContent = {
   ],
 }
 
-const CACHE_KEY = 'bec_site_content_cache_v5'
+const API_BASE = (import.meta.env.VITE_WP_API_URL || 'https://api.theblacklanternclinic.com').replace(/\/$/, '')
+const CACHE_KEY = `bec_site_content_v6:${API_BASE}`
+
+function isSiteData(data: any): boolean {
+  return data && typeof data.general?.phone === 'string' &&
+    typeof data.homepage?.hero_title === 'string' && Number.isSafeInteger(data._version)
+}
 
 function mergeSiteContent(defaults: SiteContent, data: any): SiteContent {
   if (!data || typeof data !== 'object') return defaults
@@ -599,12 +608,19 @@ function mergeSiteContent(defaults: SiteContent, data: any): SiteContent {
   }
 
   return {
+    service_pages: data.service_pages,
     header: { ...defaults.header, ...(data.header || {}) },
     general: {
       ...defaults.general,
       ...(data.general || {}),
       address: data.general?.address || defaults.general.address,
-      location_text: data.general?.location_text || defaults.general.location_text,
+      // Older plugins also send legacy general fields that can mask saved edits.
+      hours: data.footer?.hours === 'Tues – Fri: 9am – 6pm' && !data.service_pages
+        ? DEFAULT_CONTENT.general.hours : data.footer?.hours || data.general?.hours || defaults.general.hours,
+      sat_hours: data.footer?.sat_hours === 'Sat: 10am - 4:30pm' && !data.service_pages
+        ? DEFAULT_CONTENT.general.sat_hours : data.footer?.sat_hours || data.general?.sat_hours || defaults.general.sat_hours,
+      instagram_url: data.header?.instagram || data.general?.instagram_url || defaults.general.instagram_url,
+      location_text: data.header?.location || data.general?.location_text || defaults.general.location_text,
     },
     footer: {
       ...defaults.footer,
@@ -667,38 +683,25 @@ function mergeSiteContent(defaults: SiteContent, data: any): SiteContent {
   }
 }
 
-const INITIAL_CONTENT: SiteContent = mergeSiteContent(DEFAULT_CONTENT, staticSiteContent)
-
-const getInitialContent = (): SiteContent => {
-  try {
-    const cached = localStorage.getItem(CACHE_KEY)
-    if (cached) {
-      const parsed = JSON.parse(cached)
-      if (parsed && typeof parsed === 'object') {
-        return mergeSiteContent(INITIAL_CONTENT, parsed)
-      }
+// The publisher and the visitor must start with the exact same revision.
+function initialSnapshot() {
+  if (typeof document !== 'undefined') {
+    const raw = document.getElementById('bec-snapshot')?.textContent
+    if (raw) {
+      const snapshot = JSON.parse(raw)
+      if (isSiteData(snapshot)) return snapshot
     }
-  } catch (err) {
-    console.warn('Failed to read site content cache:', err)
   }
-  return INITIAL_CONTENT
+  return staticSiteContent
 }
 
-const hasCachedLiveContent = (): boolean => {
-  if (typeof window === 'undefined') return false
-  try {
-    const cached = localStorage.getItem(CACHE_KEY)
-    if (cached) {
-      const parsed = JSON.parse(cached)
-      return !!(parsed && typeof parsed === 'object' && (parsed.header || parsed.general || parsed.homepage))
-    }
-  } catch {}
-  return false
-}
+const snapshot = initialSnapshot()
+const INITIAL_CONTENT: SiteContent = mergeSiteContent(DEFAULT_CONTENT, snapshot)
+const BUILD_VERSION = snapshot._version ?? null
 
 const defaultContextValue: SiteContentContextType = {
   ...INITIAL_CONTENT,
-  isReady: false,
+  isReady: true,
   isSyncing: false,
   lastSynced: null,
   syncVersion: null,
@@ -710,8 +713,8 @@ const defaultContextValue: SiteContentContextType = {
 const SiteContentContext = createContext<SiteContentContextType>(defaultContextValue)
 
 export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [isReady, setIsReady] = useState<boolean>(hasCachedLiveContent)
-  const [content, setContent] = useState<SiteContent>(getInitialContent)
+  const isReady = true
+  const [content, setContent] = useState<SiteContent>(INITIAL_CONTENT)
   const [isSyncing, setIsSyncing] = useState<boolean>(false)
   const [lastSynced, setLastSynced] = useState<Date | null>(() => {
     try {
@@ -721,101 +724,134 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
       return null
     }
   })
-  const [syncVersion, setSyncVersion] = useState<number | null>(() => {
-    try {
-      const v = localStorage.getItem(`${CACHE_KEY}_version`)
-      return v ? Number(v) : null
-    } catch {
-      return null
-    }
-  })
+  const [syncVersion, setSyncVersion] = useState<number | null>(BUILD_VERSION)
+  const currentVersion = useRef<number | null>(BUILD_VERSION)
+  const failures = useRef(0)
+  const legacyApi = useRef(false)
+  const activeRequest = useRef<AbortController | null>(null)
   const [syncError, setSyncError] = useState<string | null>(null)
 
   // Detect preview / live sync mode (?preview=1 or ?live=1 or persisted preference)
-  const [isPreviewMode, setIsPreviewMode] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false
+  const [isPreviewMode, setIsPreviewMode] = useState(false)
+  useEffect(() => {
     const search = window.location.search
     const hasParam = search.includes('preview=') || search.includes('live=')
     if (hasParam) {
       try {
         localStorage.setItem('bec_preview_mode', 'true')
       } catch {}
-      return true
+      startTransition(() => setIsPreviewMode(true))
+    } else {
+      try {
+        startTransition(() => setIsPreviewMode(localStorage.getItem('bec_preview_mode') === 'true'))
+      } catch {}
     }
-    try {
-      return localStorage.getItem('bec_preview_mode') === 'true'
-    } catch {
-      return false
-    }
-  })
+  }, [])
 
-  // Core Revalidation Engine (bypasses all caches with strict headers & timestamp)
-  const revalidate = useCallback(async (silent = false) => {
-    const wpApiUrl = (import.meta.env.VITE_WP_API_URL as string) || 'https://api.theblacklanternclinic.com'
-    if (!wpApiUrl) return
-
-    if (!silent) setIsSyncing(true)
-    setSyncError(null)
-
-    try {
-      const res = await fetch(`${wpApiUrl.replace(/\/$/, '')}/wp-json/bec/v1/site-data?_t=${Date.now()}`, {
-        cache: 'no-store',
-        headers: {
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          'Pragma': 'no-cache',
-        },
-      })
-      if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`)
-      const data = await res.json()
-      if (data && typeof data === 'object') {
-        const merged = mergeSiteContent(INITIAL_CONTENT, data)
-        setContent(merged)
-        setIsReady(true)
-        const now = new Date()
-        setLastSynced(now)
-        if (data._version) {
+  // Match the HTML during hydration, then apply newer saved revisions across tabs.
+  useEffect(() => {
+    const restore = (raw: string | null) => {
+      if (!raw) return
+      try {
+        const data = JSON.parse(raw)
+        if (!isSiteData(data) || data._version <= (currentVersion.current ?? 0)) return
+        const next = mergeSiteContent(INITIAL_CONTENT, data)
+        currentVersion.current = data._version
+        // Let the route finish hydrating before replacing the prerendered revision.
+        startTransition(() => {
+          setContent(next)
           setSyncVersion(data._version)
-        }
-        try {
-          localStorage.setItem(CACHE_KEY, JSON.stringify(data))
-          localStorage.setItem(`${CACHE_KEY}_time`, String(now.getTime()))
-          if (data._version) {
-            localStorage.setItem(`${CACHE_KEY}_version`, String(data._version))
-          }
-        } catch (e) {
-          console.warn('Failed to update local site content cache:', e)
-        }
+        })
+      } catch {
+        // Ignore damaged storage and revalidate normally.
       }
-    } catch (err: any) {
-      console.warn('WordPress API sync notice (using cached or static site content):', err?.message || err)
-      setSyncError(err?.message || 'Sync failed')
+    }
+    try { restore(localStorage.getItem(CACHE_KEY)) } catch {}
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === CACHE_KEY) restore(event.newValue)
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  const revalidate = useCallback(async (silent = false) => {
+    if (silent && activeRequest.current) return
+    activeRequest.current?.abort()
+    const controller = new AbortController()
+    activeRequest.current = controller
+    const timeout = window.setTimeout(() => controller.abort(), 10000)
+    if (!silent) setIsSyncing(true)
+
+    try {
+      // A simple GET avoids cross-origin preflights. Older plugins return full data.
+      const params = new URLSearchParams({ _t: String(Date.now()) })
+      const since = silent ? currentVersion.current : null
+      if (since !== null) params.set('since', String(since))
+      const res = await fetch(`${API_BASE}/wp-json/bec/v1/site-data?${params}`, {
+        cache: 'no-store',
+        signal: controller.signal,
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = await res.json()
+      if (activeRequest.current !== controller) return
+      if (since !== null && data?._unchanged === true && data._version === since) {
+        failures.current = 0
+        legacyApi.current = false
+        setSyncError(null)
+        return
+      }
+      if (!isSiteData(data)) throw new Error('Invalid WordPress content')
+      if (currentVersion.current !== null && data._version < currentVersion.current) {
+        throw new Error('Outdated WordPress response')
+      }
+
+      setSyncError(null)
+      failures.current = 0
+      legacyApi.current = since === data._version
+      if (silent && data._version === currentVersion.current) return
+      const merged = mergeSiteContent(INITIAL_CONTENT, data)
+      currentVersion.current = data._version
+      const now = new Date()
+      startTransition(() => {
+        setContent(merged)
+        setSyncVersion(data._version)
+        setLastSynced(now)
+      })
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(data))
+        localStorage.setItem(`${CACHE_KEY}_time`, String(now.getTime()))
+      } catch {
+        // Private browsing or full storage should not interrupt live updates.
+      }
+    } catch (err) {
+      if (activeRequest.current === controller) {
+        failures.current++
+        startTransition(() => setSyncError(err instanceof Error ? err.message : 'Sync failed'))
+      }
     } finally {
-      setIsSyncing(false)
-      setIsReady(true)
+      window.clearTimeout(timeout)
+      if (activeRequest.current === controller) {
+        activeRequest.current = null
+        setIsSyncing(false)
+      }
     }
   }, [])
 
   useEffect(() => {
-    // Safety fallback: ensure isReady is never blocked longer than 2.5s even on slow connections
-    const splashTimeout = setTimeout(() => {
-      setIsReady(true)
-    }, 2500)
-
-    // 1. Initial background fetch on mount
-    revalidate(false)
-
-    // 2. Revalidate when tab regains focus or visibility (SWR pattern)
-    let lastActiveCheck = Date.now()
-    const handleVisibilityOrFocus = () => {
-      if (document.visibilityState === 'visible' || document.hasFocus()) {
-        const now = Date.now()
-        // Only revalidate if at least 5s have elapsed since last check
-        if (now - lastActiveCheck > 5000) {
-          lastActiveCheck = now
-          revalidate(true)
-        }
-      }
+    let timer: number
+    let disposed = false
+    const handleVisibilityOrFocus = async () => {
+      if (disposed || document.hidden || !navigator.onLine) return
+      window.clearTimeout(timer)
+      await revalidate(true)
+      if (disposed || document.hidden) return
+      const interval = isPreviewMode ? 1000 : legacyApi.current ? 5000 : 2000
+      const delay = Math.min(30000, interval * 2 ** Math.min(failures.current, 5))
+      window.clearTimeout(timer)
+      timer = window.setTimeout(handleVisibilityOrFocus, delay)
     }
+    handleVisibilityOrFocus()
+    window.addEventListener('online', handleVisibilityOrFocus)
     window.addEventListener('focus', handleVisibilityOrFocus)
     document.addEventListener('visibilitychange', handleVisibilityOrFocus)
 
@@ -841,14 +877,6 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
     window.addEventListener('storage', handleStorageEvent)
 
-    // 4. Polling interval (10s in preview mode, 45s normal)
-    const pollInterval = isPreviewMode ? 10000 : 45000
-    const intervalTimer = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        revalidate(true)
-      }
-    }, pollInterval)
-
     // 5. Keyboard shortcut to toggle live preview bar (Ctrl+Shift+L or Cmd+Shift+L)
     const handleKeydown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
@@ -866,12 +894,15 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
     window.addEventListener('keydown', handleKeydown)
 
     return () => {
+      activeRequest.current?.abort()
+      activeRequest.current = null
+      window.removeEventListener('online', handleVisibilityOrFocus)
       window.removeEventListener('focus', handleVisibilityOrFocus)
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
       window.removeEventListener('storage', handleStorageEvent)
       window.removeEventListener('keydown', handleKeydown)
-      clearTimeout(splashTimeout)
-      clearInterval(intervalTimer)
+      disposed = true
+      window.clearTimeout(timer)
       if (bc) {
         bc.close()
       }
@@ -887,10 +918,6 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
     syncError,
     isPreviewMode,
     revalidate,
-  }
-
-  if (!isReady) {
-    return <BrandedClinicSplash />
   }
 
   return (
@@ -912,112 +939,6 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
         />
       )}
     </SiteContentContext.Provider>
-  )
-}
-
-const BrandedClinicSplash: React.FC = () => {
-  return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 999999,
-        background: '#141720',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        color: '#FAF8F3',
-        padding: '2rem',
-        fontFamily: "'Spectral', Georgia, serif",
-      }}
-    >
-      <div style={{ position: 'relative', marginBottom: '2.5rem', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-        <div
-          style={{
-            position: 'absolute',
-            width: '120px',
-            height: '120px',
-            borderRadius: '50%',
-            background: 'radial-gradient(circle, rgba(184, 149, 106, 0.35) 0%, rgba(184, 149, 106, 0) 70%)',
-            animation: 'becPulseHalo 2.4s ease-in-out infinite alternate',
-          }}
-        />
-        <img
-          src="/white-lan.webp"
-          alt="The Black Lantern Clinic"
-          style={{
-            width: '64px',
-            height: 'auto',
-            position: 'relative',
-            zIndex: 2,
-            filter: 'drop-shadow(0 4px 16px rgba(184, 149, 106, 0.45))',
-          }}
-        />
-      </div>
-
-      <div
-        style={{
-          fontFamily: "'Cinzel', 'Spectral', serif",
-          fontSize: 'clamp(1.1rem, 2.5vw, 1.4rem)',
-          letterSpacing: '0.22em',
-          textTransform: 'uppercase',
-          fontWeight: 400,
-          margin: '0 0 0.8rem 0',
-          color: '#FAF8F3',
-          textAlign: 'center',
-        }}
-      >
-        The Black Lantern Clinic
-      </div>
-
-      <p
-        style={{
-          fontFamily: "'Spectral', Georgia, serif",
-          fontStyle: 'italic',
-          fontSize: 'clamp(0.92rem, 1.8vw, 1.05rem)',
-          color: '#B8956A',
-          margin: '0 0 2.5rem 0',
-          textAlign: 'center',
-          fontWeight: 300,
-          opacity: 0.9,
-        }}
-      >
-        A steady light, when the path feels uncertain.
-      </p>
-
-      <div
-        style={{
-          width: '140px',
-          height: '2px',
-          background: 'rgba(184, 149, 106, 0.2)',
-          borderRadius: '2px',
-          overflow: 'hidden',
-          position: 'relative',
-        }}
-      >
-        <div
-          style={{
-            width: '50%',
-            height: '100%',
-            background: 'linear-gradient(90deg, transparent, #B8956A, transparent)',
-            borderRadius: '2px',
-            animation: 'becLoadingTrack 1.4s ease-in-out infinite',
-          }}
-        />
-      </div>
-
-      <style>{`
-        @keyframes becPulseHalo {
-          0% { transform: scale(0.85); opacity: 0.4; }
-          100% { transform: scale(1.35); opacity: 0.9; }
-        }
-        @keyframes becLoadingTrack {
-          0% { transform: translateX(-100%); }
-          100% { transform: translateX(250%); }
-        }
-      `}</style>
-    </div>
   )
 }
 

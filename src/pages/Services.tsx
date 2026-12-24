@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+import { useServicePages } from '../servicePages'
 import PageHero from '../components/PageHero'
 import ContactCtaBanner from '../components/ContactCtaBanner'
 import RevealImg from '../components/RevealImg'
@@ -7,10 +9,8 @@ import { useSiteContent } from '../context/SiteContentContext'
 export default function Services() {
   const { services_page } = useSiteContent()
 
-  const serviceList = [
-    services_page?.service1,
-    services_page?.service2,
-  ].filter(Boolean)
+  const pages = useServicePages()
+  const serviceList = [services_page.service1, services_page.service2]
 
   return (
     <main>
@@ -44,34 +44,31 @@ export default function Services() {
 
       {/* ── Service Rows ── */}
       <section>
-        {serviceList.map((s, i) => {
-          if (!s) return null
-          const photoSrc = s.photo && s.photo.trim() !== ''
-            ? s.photo
-            : (s.title?.toLowerCase().includes('therapy') ? '/therapy.webp' : '/services_psychiatry_brain.webp')
-
+        {pages.map(({ key, path, content }, i) => {
+          const details = serviceList[i]
+          const photoSrc = details?.photo || '/about_approach_meeting.webp'
           return (
             <div
-              key={s.num || i}
+              key={key}
               className={`service-row${i % 2 !== 0 ? ' service-row--alt' : ''}`}
             >
               <div className="service-row__image">
                 <div className="service-row__image-inner">
-                  <RevealImg src={photoSrc} alt={s.title || 'Service image'} />
+                  <RevealImg src={photoSrc} alt={content.name} />
                 </div>
               </div>
               <div className="service-row__content fade-up">
-                <p className="service-row__num">{s.num || `0${i + 1}`} — Service</p>
-                <h2 className="service-row__title">{s.title}</h2>
-                {s.tagline && <p className="service-row__tagline">{s.tagline}</p>}
-                {s.desc && <p className="service-row__body">{s.desc}</p>}
-                {s.bullets && s.bullets.length > 0 && (
+                <p className="service-row__num">{details?.num || `0${i + 1}`} — Service</p>
+                <h2 className="service-row__title">{content.name}</h2>
+                <p className="service-row__body">{content.summary}</p>
+                {details?.bullets && details.bullets.length > 0 && (
                   <ul className="service-row__list">
-                    {s.bullets.map((b, idx) => (
+                    {details.bullets.map((b, idx) => (
                       <li key={idx} className="service-row__list-item">{b}</li>
                     ))}
                   </ul>
                 )}
+                <Link to={path} className="hero__pill-btn hero__pill-btn--dark">{content.button}</Link>
               </div>
             </div>
           )

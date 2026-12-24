@@ -1,8 +1,11 @@
+import { useServicePages } from '../servicePages'
+import HoursLine from '../components/HoursLine'
 import { Link } from 'react-router-dom'
 import { AtSign, PhoneCall, Heart, MapPin } from 'lucide-react'
 import { useSiteContent } from '../context/SiteContentContext'
 
 export default function Footer() {
+  const services = useServicePages()
   const year = new Date().getFullYear()
   const { general, heroes, footer } = useSiteContent()
 
@@ -74,12 +77,21 @@ export default function Footer() {
 
             {/* Column 3: Menu */}
             <div className="footer__menu-col">
-              <span className="footer__section-title">Menu</span>
-              <nav className="footer__nav-list">
-                <Link to="/about" className="footer__link">About Us</Link>
-                <Link to="/team" className="footer__link">Our Team</Link>
-                <Link to="/services" className="footer__link">Services</Link>
-                <Link to="/contact" className="footer__link">Contact</Link>
+              <nav aria-label="Footer menu">
+                <span className="footer__section-title">Menu</span>
+                <div className="footer__nav-list">
+                  <Link to="/about" className="footer__link">About Us</Link>
+                  <Link to="/team" className="footer__link">Our Team</Link>
+                  <Link to="/contact" className="footer__link">Contact</Link>
+                </div>
+              </nav>
+              <nav aria-label="Treatments & Services">
+                <Link to="/services" className="footer__section-title">Treatments &amp; Services</Link>
+                <div className="footer__nav-list">
+                  {services.map(({ key, path, content }) => (
+                    <Link key={key} to={path} className="footer__link">{content.name}</Link>
+                  ))}
+                </div>
               </nav>
             </div>
 
@@ -87,8 +99,8 @@ export default function Footer() {
             <div className="footer__hours-col">
               <span className="footer__section-title">Hours &amp; Care</span>
               <ul className="footer__hours-list">
-                <li>{general.hours}</li>
-                <li>{general.sat_hours || 'Sat: 10am - 4:30pm'}</li>
+                <li><HoursLine text={general.hours} /></li>
+                <li><HoursLine text={general.sat_hours} /></li>
                 <li className="footer__crisis-item">
                   <strong>{footer?.crisis_title || 'Crisis Support'}</strong><br />
                   {general.crisis_text || footer?.crisis_text}

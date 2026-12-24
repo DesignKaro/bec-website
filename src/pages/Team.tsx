@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
 import PageHero from '../components/PageHero'
 import ContactCtaBanner from '../components/ContactCtaBanner'
 import RevealImg from '../components/RevealImg'
@@ -6,6 +8,11 @@ import { useSiteContent } from '../context/SiteContentContext'
 
 export default function Team() {
   const { team_page } = useSiteContent()
+
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
+  }, [hash])
 
   const members = [team_page.member1, team_page.member2].filter(
     (m): m is NonNullable<typeof m> => Boolean(m && m.name)
@@ -51,6 +58,8 @@ export default function Team() {
           return (
             <div
               key={member.name || index}
+              id={member === team_page.member1 ? 'dr-joel' : 'rebecca'}
+              style={{ scrollMarginTop: '5rem' }}
               className={`team-member-row${isReversed ? ' team-member-row--reversed' : ''}`}
             >
               <div className="team-member__image">
